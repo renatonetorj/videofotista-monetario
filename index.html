@@ -238,6 +238,7 @@ header.top{padding-block:18px 10px}
 .brand h1.fam{font-size:24px}
 .brand h1.fam .marca svg{width:22px;height:22px}
 .hojeinfo{color:var(--muted);font-size:13px;margin-top:6px}
+.versao-top{opacity:.85;white-space:nowrap}
 .syncinfo{display:inline-block;margin-top:6px;background:none;border:0;color:var(--muted);font:inherit;font-size:12px;cursor:pointer;padding:2px 8px;border-radius:99px}.syncinfo.alerta{background:var(--accent);color:#2b2b2b;font-weight:700;padding:5px 12px}
 .tabs{position:static!important;margin-top:14px;gap:8px;justify-content:center;flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding:2px 2px 4px!important;border:0!important;background:none!important;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
@@ -247,6 +248,16 @@ header.top{padding-block:18px 10px}
 @media (max-width:620px){ .tabs{justify-content:space-between;gap:4px;width:100%} .tabs button{padding:7px 9px;font-size:13px} .fab{bottom:calc(18px + env(safe-area-inset-bottom,0px))!important} body{padding-bottom:110px!important} }
 @media (max-width:370px){ .tabs button{padding:6px 7px;font-size:12.5px} }
 html{background:#737373}
+
+/* 2.10: conta no valor */
+.calc{display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap}
+.calc button{width:40px;height:34px;border-radius:9px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:19px;font-weight:600;line-height:1;padding:0}
+.calc button:active{background:var(--accent);color:var(--accent-ink)}
+.calc-r{margin-left:4px;font-size:15px;color:var(--accent);font-weight:600}
+.calc-r.erro{color:#FFB4A8;font-weight:500}
+.descarte{background:var(--sunk,#414141);border:1px solid var(--accent);border-radius:12px;padding:12px;margin:0 0 12px}
+.descarte p{margin:0 0 10px}
+.descarte .r{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 /* 2.9: escolher categoria e conta com busca */
 .fld select.cb-src{display:none}
 .cbox{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:10px 12px;font-size:16px;min-height:44px}
@@ -330,7 +341,20 @@ const fmt=v=>brl.format(v||0);
 const fmtS=v=>(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const r2=v=>Math.round(v*100)/100;
-function parseValor(s){ s=String(s||'').trim().replace(/[^0-9,.\-]/g,''); if(!s) return NaN;
+function numBR(s){ s=String(s||'').trim().replace(/[^0-9,.]/g,''); if(!s) return NaN;
+  if(s.includes(',')) s=s.replace(/\./g,'').replace(',','.');
+  else if(/^\d{1,3}(\.\d{3})+$/.test(s)) s=s.replace(/\./g,'');
+  return parseFloat(s); }
+const temConta=s=>/[+*x×÷\/]/i.test(String(s||''))||/\d\s*[-−]\s*[\d,.]/.test(String(s||''));
+function calcConta(str){ // + − × ÷ com precedência, sem eval
+  const t=String(str||'').replace(/R\$/gi,'').replace(/[x×]/gi,'*').replace(/÷/g,'/').replace(/−/g,'-').replace(/\s+/g,'');
+  const tok=t.match(/[0-9.,]+|[-+*\/()]/g); if(!tok||tok.join('')!==t) return NaN;
+  let i=0; const peek=()=>tok[i], next=()=>tok[i++];
+  const fator=()=>{ const k=next(); if(k==='-') return -fator(); if(k==='+') return fator(); if(k==='('){ const v=soma(); if(next()!==')') return NaN; return v; } return numBR(k); };
+  const prod=()=>{ let v=fator(); while(peek()==='*'||peek()==='/'){ const o=next(), w=fator(); v=o==='*'?v*w:v/w; } return v; };
+  const soma=()=>{ let v=prod(); while(peek()==='+'||peek()==='-'){ const o=next(), w=prod(); v=o==='+'?v+w:v-w; } return v; };
+  const v=soma(); if(i!==tok.length||!isFinite(v)) return NaN; return v; }
+function parseValor(s){ if(temConta(s)){ const v=calcConta(s); return isNaN(v)?NaN:r2(v); } s=String(s||'').trim().replace(/[^0-9,.\-]/g,''); if(!s) return NaN;
   if(s.includes(',')) s=s.replace(/\./g,'').replace(',','.');
   else if(/^\d{1,3}(\.\d{3})+$/.test(s)) s=s.replace(/\./g,'');
   return r2(parseFloat(s)); }
@@ -430,7 +454,7 @@ function render(){
   if(S.tab==='inicio') renderInicio(); else if(S.tab==='mes') renderMes(); else if(S.tab==='ano') renderAno(); else if(S.tab==='ass') renderAss(); else if(S.tab==='busca') renderBusca(); else renderAj();
 }
 const DIAS=['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
-function renderHoje(){ const el=document.getElementById('hojeinfo'); if(el) el.textContent=`${DIAS[today.getDay()]}, ${today.getDate()} de ${MESES[today.getMonth()].toLowerCase()}`; }
+function renderHoje(){ const el=document.getElementById('hojeinfo'); if(el) el.innerHTML=`${DIAS[today.getDay()]}, ${today.getDate()} de ${MESES[today.getMonth()].toLowerCase()}<span class="versao-top"> · versão ${VERSAO}</span>`; }
 function renderPeriod(){
   renderHoje();
   const el=document.getElementById('period');
@@ -825,6 +849,31 @@ function renderAj(){
 const sheet=document.getElementById('sheet');
 function closeSheet(){sheet.innerHTML='';}
 
+
+/* ===== 2.10: conta no campo do valor ===== */
+function calcPrevia(inp){ const r=document.getElementById(inp.id+'_r'); if(!r) return; const v=inp.value;
+  if(!temConta(v)){ r.textContent=''; r.classList.remove('erro'); return; }
+  const n=calcConta(v); if(isNaN(n)){ r.textContent='conta incompleta'; r.classList.add('erro'); } else { r.textContent='= R$ '+fmtS(r2(n)); r.classList.remove('erro'); } }
+function calcFecha(inp){ if(!temConta(inp.value)) return; const n=calcConta(inp.value); if(!isNaN(n)&&n>0){ inp.value=fmtS(r2(n)); calcPrevia(inp); } }
+document.addEventListener('input',ev=>{ const t=ev.target; if(t&&(t.id==='f_valor'||t.id==='r_valor')) calcPrevia(t); });
+document.addEventListener('focusout',ev=>{ const t=ev.target; if(t&&(t.id==='f_valor'||t.id==='r_valor')) setTimeout(()=>{ if(document.activeElement!==t&&document.body.contains(t)) calcFecha(t); },180); });
+document.addEventListener('mousedown',ev=>{ if(ev.target.closest&&ev.target.closest('.calc button')) ev.preventDefault(); });
+document.addEventListener('click',ev=>{ const b=ev.target.closest&&ev.target.closest('.calc button'); if(!b) return; ev.preventDefault();
+  const inp=document.getElementById(b.parentElement.dataset.for); if(!inp) return;
+  const a=inp.selectionStart??inp.value.length, z=inp.selectionEnd??a; const op=b.dataset.op;
+  inp.value=inp.value.slice(0,a)+op+inp.value.slice(z); const c=a+op.length; inp.focus(); try{ inp.setSelectionRange(c,c); }catch(e){} calcPrevia(inp); });
+
+/* ===== 2.10: não perder o que foi digitado ao clicar fora ===== */
+let sheetFoto='', bgDown=false;
+const fotoSheet=()=>{ const el=sheet.querySelector('.sheet'); if(!el) return ''; return [...el.querySelectorAll('input,select,textarea')].filter(i=>i.type!=='file').map(i=>i.type==='checkbox'||i.type==='radio'?i.checked:i.value).join('\u0001'); };
+sheet.addEventListener('pointerdown',ev=>{ bgDown=!!(ev.target.classList&&ev.target.classList.contains('sheet-bg')); },true);
+function fecharComCuidado(){
+  const el=sheet.querySelector('.sheet'); if(!el) return;
+  if(fotoSheet()===sheetFoto){ closeSheet(); return; }
+  if(el.querySelector('.descarte')){ el.querySelector('.descarte [data-act="ficar"]')?.focus(); return; }
+  const d=document.createElement('div'); d.className='descarte'; d.setAttribute('role','alert');
+  d.innerHTML='<p><b>Fechar sem salvar?</b> O que você digitou vai se perder.</p><div class="r"><button type="button" class="btn ghost" data-act="descartar">Fechar mesmo assim</button><button type="button" class="btn accent" data-act="ficar">Continuar editando</button></div>';
+  const h=el.querySelector('h4'); h?h.after(d):el.prepend(d); el.scrollTop=0; d.querySelector('[data-act="ficar"]').focus(); }
 /* ===== 2.9: campo de escolha com busca (categoria e conta) ===== */
 const COMBOS={f_cat:{t:'Buscar categoria',k:'cat'},r_cat:{t:'Buscar categoria',k:'cat'},f_pay:{t:'Buscar conta ou cartão',k:'pay'},r_pay:{t:'Buscar conta ou cartão',k:'pay'}};
 function comboLabel(sel){ const o=sel.options[sel.selectedIndex]; return o&&o.value?o.textContent:''; }
@@ -883,6 +932,7 @@ function openSheet(title,inner,onMount){
   sheet.innerHTML=`<div class="sheet-bg" data-act="bgclose"><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h4>${esc(title)}<button data-act="close" aria-label="Fechar">✕</button></h4>${inner}</div></div>`;
   onMount&&onMount(sheet.querySelector('.sheet'));
   syncCombos();
+  setTimeout(()=>{ sheetFoto=fotoSheet(); },0);
 }
 function catOptions(tipo,sel){
   let h=`<option value="">Escolha…</option>`;
@@ -905,7 +955,7 @@ function openLanc(pre){
   const editing=!!F.id;
   openSheet(editing?'Editar lançamento':(F.recId?(F.tipo==='e'?'Confirmar recebimento':'Confirmar cobrança'):'Novo lançamento'),`
     <div class="seg" id="f_tipo"><button class="s" data-v="s" aria-pressed="${F.tipo==='s'}">Saída</button><button class="e" data-v="e" aria-pressed="${F.tipo==='e'}">Entrada</button></div>
-    <div class="fld"><label for="f_valor">Valor (R$)</label><input id="f_valor" class="big" inputmode="decimal" placeholder="0,00" value="${F.valor!==''?esc(fmtS(F.valor)):''}" autocomplete="off"></div>
+    <div class="fld"><label for="f_valor">Valor (R$)</label><input id="f_valor" class="big" inputmode="decimal" placeholder="0,00" value="${F.valor!==''?esc(fmtS(F.valor)):''}" autocomplete="off"><div class="calc" data-for="f_valor"><button type="button" data-op="+" aria-label="mais">+</button><button type="button" data-op="−" aria-label="menos">−</button><button type="button" data-op="×" aria-label="vezes">×</button><button type="button" data-op="÷" aria-label="dividido por">÷</button><span class="calc-r" id="f_valor_r" aria-live="polite"></span></div></div>
     <div class="fld"><label for="f_cat">Categoria</label><select id="f_cat"></select></div>
     <div id="f_newcat" hidden><div class="two"><div class="fld"><label for="f_nc_nome">Nome da nova</label><input id="f_nc_nome"></div><div class="fld"><label for="f_nc_grupo">Bloco</label><input id="f_nc_grupo" list="dl_grupos"></div></div><datalist id="dl_grupos"></datalist></div>
     <div class="hint" id="f_stats" hidden></div>
@@ -1019,7 +1069,7 @@ function openRec(r){
   openSheet((r&&r.id?'Editar ':'Nova ')+ttl,`
     <input type="hidden" id="r_tipo" value="${esc(R.tipoRec)}">
     <div class="fld"><label for="r_nome">Nome</label><input id="r_nome" value="${esc(R.nome)}" placeholder="${isE?'Ex.: Salário':'Ex.: Internet'}"></div>
-    <div class="two"><div class="fld"><label for="r_valor">Valor (R$)</label><input id="r_valor" inputmode="decimal" value="${R.valor!==''?esc(fmtS(R.valor)):''}"></div>
+    <div class="two"><div class="fld"><label for="r_valor">Valor (R$)</label><input id="r_valor" inputmode="decimal" autocomplete="off" value="${R.valor!==''?esc(fmtS(R.valor)):''}"><div class="calc" data-for="r_valor"><button type="button" data-op="+" aria-label="mais">+</button><button type="button" data-op="−" aria-label="menos">−</button><button type="button" data-op="×" aria-label="vezes">×</button><button type="button" data-op="÷" aria-label="dividido por">÷</button><span class="calc-r" id="r_valor_r" aria-live="polite"></span></div></div>
     <div class="fld"><label for="r_pay">${isE?'Cai em':'Pago com'}</label><select id="r_pay">${payOptions(R.pay,isE)}</select></div></div>
     <div class="fld"><label for="r_cat">Categoria</label><select id="r_cat">${catOptions(isE?'e':'s',R.cat).replace('<option value="__new">+ Nova categoria…</option>','<option value="__new">+ Criar categoria com o mesmo nome</option>')}</select></div>
     <div class="fld" ${isE?'':'hidden'}><label for="r_cli">Quem paga (opcional)</label><input id="r_cli" list="dl_rcli" value="${esc(R.cliente||'')}" autocomplete="off"><datalist id="dl_rcli">${clientesList().map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div>
@@ -1139,7 +1189,9 @@ document.addEventListener('click',async ev=>{
   const tabB=ev.target.closest('#tabs button'); if(tabB){S.tab=tabB.dataset.tab; if(S.tab==='inicio'&&(S.year!==today.getFullYear()||S.month!==today.getMonth()+1)){setPeriod(today.getFullYear(),today.getMonth()+1);} render();window.scrollTo(0,0);return;}
   const b=ev.target.closest('[data-act]'); if(!b) return;
   const a=b.dataset.act;
-  if(a==='bgclose'){ if(ev.target===b) closeSheet(); return; }
+  if(a==='bgclose'){ if(ev.target===b&&bgDown) fecharComCuidado(); bgDown=false; return; }
+  if(a==='descartar'){ closeSheet(); return; }
+  if(a==='ficar'){ b.closest('.descarte')?.remove(); return; }
   if(a==='close'){closeSheet();return}
   if(a==='prevM'||a==='nextM'){ const c=addM(compOf(S.year,S.month),a==='prevM'?-1:1); setPeriod(Number(c.slice(0,4)),Number(c.slice(5))); return; }
   if(a==='hoje'){ setPeriod(today.getFullYear(),today.getMonth()+1); return; }
@@ -1189,7 +1241,7 @@ sheet.addEventListener('click',ev=>{
 main.addEventListener('change',ev=>{ if(ev.target.id==='x_pay'){ S.xPay=ev.target.value; render(); } });
 sheet.addEventListener('change',ev=>{ if(F&&document.getElementById('f_valor')&&['f_cat','f_pay','f_data'].includes(ev.target.id)) { if(ev.target.id==='f_cat'){ F.cat=ev.target.value; refreshLancForm('cat'); } else refreshLancForm(false);} });
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&sheet.innerHTML){ closeSheet(); return; }
+  if(e.key==='Escape'&&sheet.innerHTML){ fecharComCuidado(); return; }
   if(e.key==='Enter'&&!e.isComposing&&!e.shiftKey&&sheet.innerHTML){
     const t=e.target; if(!t||!sheet.contains(t)||t.tagName==='BUTTON'||t.tagName==='TEXTAREA') return;
     if(!['INPUT','SELECT'].includes(t.tagName)) return;
@@ -1208,7 +1260,7 @@ function subYear(){
   yearUnsubs.push(S.db.doc('faturas/'+y).onSnapshot(d=>{ if(y!==S.year) return; S.fat=d.exists?(d.data().cartoes||{}):{}; render(); },onErr));
 }
 /* ===================== Firebase: dados na casa ===================== */
-const VERSAO='2.9';
+const VERSAO='2.10';
 // Preencha com o firebaseConfig do projeto videofotista-monetario.
 const FIREBASE={apiKey:"AIzaSyDuLcLCnn1Y35rTJ2Ll5IA_WcLwmHHhTic",authDomain:"videofotista-monetario.firebaseapp.com",projectId:"videofotista-monetario",storageBucket:"videofotista-monetario.firebasestorage.app",messagingSenderId:"210279865763",appId:"1:210279865763:web:e507a4c06276b192c7ce16"};
 const EMU=new URLSearchParams(location.search).get('emu');
