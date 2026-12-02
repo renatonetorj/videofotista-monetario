@@ -167,6 +167,24 @@ table.grid{border-collapse:separate;border-spacing:0;font-size:13px;min-width:10
 .st-tot .st-row:first-child{border-top:0}
 @media (max-width:420px){.st-h,.st-row{grid-template-columns:2.8em minmax(0,1fr) auto;}.st-h span:last-child,.st-row>span:last-child:empty{display:none}.st-bal>span:nth-child(3){display:none}}
 .mviews{margin:4px 0 14px}
+.mviews.tres{grid-template-columns:1fr 1fr 1fr}
+/* 2.13: gráfico de para onde foi o dinheiro */
+.fx-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin:2px 0 10px}
+.fx-top .tt{font-weight:800;font-size:18px}
+.fx-top .sb{font-size:14px;color:var(--muted)}
+.fx-modo{max-width:340px;margin:0 0 12px}
+.fx-modo button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.fx-list{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:6px 14px 10px;--muted:#BDBDBD}
+.fx{padding:10px 0;border-bottom:1px solid var(--line)}
+.fx:last-child{border-bottom:0}
+.fx-t{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.fx-t .nm{font-weight:700;min-width:0;overflow-wrap:anywhere}
+.fx-t .nm small{font-weight:500;color:var(--muted);margin-left:6px;font-size:12px;white-space:nowrap}
+.fx-t .vl{white-space:nowrap;font-variant-numeric:tabular-nums}
+.fx-t .vl b{color:var(--accent);margin-left:8px;display:inline-block;min-width:3.2em;text-align:right}
+.fx-bar{height:10px;background:var(--sunk);border-radius:999px;margin-top:6px;overflow:hidden}
+.fx-bar i{display:block;height:100%;background:var(--accent);border-radius:999px;min-width:3px}
+.fx-nota{font-size:13px;color:var(--muted);margin-top:10px}
 .mviews button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
 .xbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
 .xbar select{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:5px 10px;font-size:13px;font-weight:600;max-width:100%}
@@ -423,7 +441,7 @@ const compLabel=c=>{const [y,m]=c.split('-').map(Number);return `${MESES[m-1].to
 let _qs='desc'; try{_qs=localStorage.getItem('vm_qsort')||'desc'}catch(e){}
 let _mv='bloco'; try{_mv=localStorage.getItem('vm_mesview')||'bloco'}catch(e){}
 let _ps='pad'; try{_ps=localStorage.getItem('vm_psort')||'pad'}catch(e){}
-const S={qsort:_qs,psort:_ps,mesView:_mv,xTipo:'todos',xPay:'',db:null,cfg:null,fat:{},recs:[],lanc:[],year:today.getFullYear(),month:today.getMonth()+1,tab:'inicio',open:{},loaded:{cfg:false,lanc:false},unsub:[]};
+const S={qsort:_qs,psort:_ps,mesView:_mv,anoView:(()=>{try{return localStorage.getItem('vm_anoview')||'tabela'}catch(e){return 'tabela'}})(),fxModo:(()=>{try{return localStorage.getItem('vm_fxmodo')||'grupo'}catch(e){return 'grupo'}})(),xTipo:'todos',xPay:'',db:null,cfg:null,fat:{},recs:[],lanc:[],year:today.getFullYear(),month:today.getMonth()+1,tab:'inicio',open:{},loaded:{cfg:false,lanc:false},unsub:[]};
 
 const catById=id=>S.cfg?.cats.find(c=>c.id===id);
 const payById=id=>S.cfg?.pays.find(p=>p.id===id);
@@ -513,7 +531,7 @@ function renderPeriod(){
   renderHoje();
   const el=document.getElementById('period');
   if(S.tab==='inicio'){ document.getElementById('subnav').innerHTML=''; el.innerHTML=`<h2>${MESES[today.getMonth()]}<small>${today.getFullYear()} · hoje, ${String(today.getDate()).padStart(2,'0')}/${String(today.getMonth()+1).padStart(2,'0')}</small></h2>`; return; }
-  document.getElementById('subnav').innerHTML=S.tab==='ano'&&S.cfg?'<div class="tblnav"><button data-act="scrL">‹ Meses anteriores</button><button data-act="scrR">Próximos meses ›</button></div>':'';
+  document.getElementById('subnav').innerHTML=S.tab==='ano'&&S.cfg&&S.anoView!=='grafico'?'<div class="tblnav"><button data-act="scrL">‹ Meses anteriores</button><button data-act="scrR">Próximos meses ›</button></div>':'';
   if(S.tab==='mes'){
     const isCur=compOf(S.year,S.month)===curComp;
     el.innerHTML=`<button class="navbtn" data-act="prevM" aria-label="Mês anterior">‹</button><h2>${MESES[S.month-1]}<small>${S.year}</small></h2>${isCur?'':'<button class="hoje" data-act="hoje">Hoje</button>'}<button class="navbtn" data-act="nextM" aria-label="Próximo mês">›</button>`;
@@ -547,13 +565,34 @@ function catBlock(tipo,list){
   }
   return html;
 }
+function fatiasHtml(sList,cardOutros,entrada,quando){
+  /* sList: lançamentos de saída; cardOutros: [{nome,v}] gastos de cartão sem detalhe */
+  const modo=S.fxModo==='cat'?'cat':'grupo';
+  const porCat=new Map(), porGrupo=new Map();
+  for(const e of sList){ const c=catById(e.cat); const nome=c?c.nome:'Sem categoria'; const g=c?c.grupo:'Outros';
+    const k=c?c.id:'_'; const o=porCat.get(k)||{nome,grupo:g,v:0}; o.v+=e.valor; porCat.set(k,o);
+    porGrupo.set(g,(porGrupo.get(g)||0)+e.valor); }
+  for(const x of cardOutros){ if(x.v<=0) continue; const nome=x.nome+': outros gastos';
+    const o=porCat.get('card_'+x.nome)||{nome,grupo:'Faturas de cartão',v:0}; o.v+=x.v; porCat.set('card_'+x.nome,o);
+    porGrupo.set('Faturas de cartão',(porGrupo.get('Faturas de cartão')||0)+x.v); }
+  let itens=modo==='cat'?[...porCat.values()]:[...porGrupo].map(([nome,v])=>({nome,v}));
+  itens=itens.map(x=>({...x,v:r2(x.v)})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v);
+  const total=r2(itens.reduce((a,x)=>a+x.v,0));
+  const tog=`<div class="seg fx-modo" role="group" aria-label="Agrupar o gráfico"><button data-act="fxmodo" data-k="grupo" aria-pressed="${modo==='grupo'}">Por grupo</button><button data-act="fxmodo" data-k="cat" aria-pressed="${modo==='cat'}">Por categoria</button></div>`;
+  if(!total) return `<div class="fx-top"><span class="tt">Para onde foi o dinheiro</span></div><div class="grp"><p class="empty">Nenhuma saída ${quando} ainda.</p></div>`;
+  const pc=v=>{const p=v/total*100; return p>=10?Math.round(p)+'%':(p>=0.95?p.toFixed(1).replace('.',',')+'%':'<1%');};
+  const lin=itens.map(x=>`<div class="fx"><div class="fx-t"><span class="nm">${esc(x.nome)}${modo==='cat'&&x.grupo?`<small>${esc(x.grupo)}</small>`:''}</span><span class="vl">${fmt(x.v)}<b>${pc(x.v)}</b></span></div><div class="fx-bar"><i style="width:${(x.v/total*100).toFixed(2)}%"></i></div></div>`).join('');
+  const usoEnt=entrada>0?`Saiu ${fmt(total)}, ${Math.round(total/entrada*100)}% do que entrou (${fmt(entrada)}).`:`Saiu ${fmt(total)}.`;
+  return `<div class="fx-top"><span class="tt">Para onde foi o dinheiro</span><span class="sb">${usoEnt}</span></div>${tog}<div class="fx-list">${lin}</div><p class="fx-nota">A porcentagem é a fatia de cada item no total que saiu ${quando}. Contas previstas que ainda não foram confirmadas entram na conta.</p>`;
+}
 function renderMes(){
   const E=entries(); const comp=compOf(S.year,S.month); const T=monthTotals(comp,E);
   const ren=renewals();
   const pend=T.s.filter(e=>e.virtual).length;
-  const mv=S.mesView==='extrato'?'extrato':'bloco';
-  const tog=`<div class="seg mviews" role="group" aria-label="Como ver o mês"><button data-act="mesview" data-k="bloco" aria-pressed="${mv==='bloco'}">Por bloco</button><button data-act="mesview" data-k="extrato" aria-pressed="${mv==='extrato'}">Extrato do dia a dia</button></div>`;
+  const mv=S.mesView==='extrato'?'extrato':(S.mesView==='grafico'?'grafico':'bloco');
+  const tog=`<div class="seg mviews tres" role="group" aria-label="Como ver o mês"><button data-act="mesview" data-k="bloco" aria-pressed="${mv==='bloco'}">Por bloco</button><button data-act="mesview" data-k="extrato" aria-pressed="${mv==='extrato'}">Extrato</button><button data-act="mesview" data-k="grafico" aria-pressed="${mv==='grafico'}">Gráfico</button></div>`;
   if(mv==='extrato'){ main.innerHTML=tog+extratoHtml(); return; }
+  if(mv==='grafico'){ main.innerHTML=tog+fatiasHtml(T.s,T.cards.map(c=>({nome:c.p.nome,v:Math.max(0,c.outros)})),T.entrada,'em '+MESES[S.month-1].toLowerCase()); return; }
   let h=tog+`<div class="summary">
     <div class="sum in"><div class="lbl">Entrou</div><div class="v num">${fmt(T.entrada)}</div>${T.prevE?`<div class="sub">${fmt(T.prevE)} a receber</div>`:""}</div>
     <div class="sum out"><div class="lbl">Saiu</div><div class="v num">${fmt(T.saida)}</div>${T.prev?`<div class="sub">${fmt(T.prev)} previsto</div>`:''}</div>
@@ -652,6 +691,11 @@ function acctStmt(acc,ym,tipoF){
   return h;
 }
 function renderAno(){
+  const av=S.anoView==='grafico'?'grafico':'tabela';
+  const togA=`<div class="seg mviews" role="group" aria-label="Como ver o ano"><button data-act="anoview" data-k="tabela" aria-pressed="${av==='tabela'}">Tabela</button><button data-act="anoview" data-k="grafico" aria-pressed="${av==='grafico'}">Gráfico</button></div>`;
+  if(av==='grafico'){ const E0=entries(); const cs=[...Array(12)].map((_,i)=>compOf(S.year,i+1)); const sL=[],cO=[]; let ent=0;
+    for(const cp of cs){ const T=monthTotals(cp,E0); sL.push(...T.s); ent+=T.entrada; T.cards.forEach(c=>cO.push({nome:c.p.nome,v:Math.max(0,c.outros)})); }
+    main.innerHTML=togA+fatiasHtml(sL,cO,r2(ent),'em '+S.year); return; }
   const oldW=document.querySelector('.tblwrap'); const keep=oldW?{l:oldW.scrollLeft,t:oldW.scrollTop}:null;
   const E=entries(); const comps=[...Array(12)].map((_,i)=>compOf(S.year,i+1));
   const cell=(v,p)=>v?`<td class="${p?'p':''}">${fmtS(v)}</td>`:`<td class="z">·</td>`;
@@ -688,7 +732,7 @@ function renderAno(){
     <tr class="tot out"><td>Total saídas</td>${ts.map(v=>`<td>${fmtS(v)}</td>`).join('')}<td class="t">${sumA(ts)}</td></tr>
     <tr class="tot in"><td>Total entradas</td>${te.map(v=>`<td>${fmtS(v)}</td>`).join('')}<td class="t">${sumA(te)}</td></tr>
     <tr class="tot"><td>Saldo</td>${sal.map(v=>`<td style="color:var(${v<0?'--neg':'--in'})">${fmtS(v)}</td>`).join('')}<td class="t" style="color:var(${sal.reduce((a,b)=>a+b,0)<0?'--neg':'--in'})">${sumA(sal)}</td></tr>`;
-  main.innerHTML=`<div class="tblwrap"><table class="grid">${head}<tbody>${body}</tbody></table></div><p class="legend">Valores em <i>itálico</i> são assinaturas previstas que ainda não foram confirmadas. Toque no nome do mês para abrir o detalhe.</p><div style="margin-top:12px"><button class="btn ghost" data-act="export">Baixar planilha de ${S.year} (.xlsx)</button></div>`;
+  main.innerHTML=togA+`<div class="tblwrap"><table class="grid">${head}<tbody>${body}</tbody></table></div><p class="legend">Valores em <i>itálico</i> são assinaturas previstas que ainda não foram confirmadas. Toque no nome do mês para abrir o detalhe.</p><div style="margin-top:12px"><button class="btn ghost" data-act="export">Baixar planilha de ${S.year} (.xlsx)</button></div>`;
   const w=main.querySelector('.tblwrap');
   if(keep){ w.scrollLeft=keep.l; w.scrollTop=keep.t; }
   else { const cur=w.querySelector('th.cur'); if(cur) w.scrollLeft=Math.max(0,cur.offsetLeft-w.clientWidth/2); }
@@ -1261,6 +1305,8 @@ document.addEventListener('click',async ev=>{
   if(a==='pagarfat'){ openFatPay(b.dataset.p,b.dataset.c); return; }
   if(a==='savefatpay'){ saveFatPay(b.dataset.p,b.dataset.c); return; }
   if(a==='chip'){ const i=document.getElementById('f_desc'); if(i){ i.value=b.dataset.v; const sel=document.getElementById('f_pay'); const pv=b.dataset.pay; if(pv&&sel&&[...sel.options].some(o=>o.value===pv)&&(sel.value==='conta'||!F.id)){ sel.value=pv; refreshLancForm(false);} } return; }
+  if(a==='anoview'){ S.anoView=b.dataset.k; try{localStorage.setItem('vm_anoview',S.anoView)}catch(e){} render(); return; }
+  if(a==='fxmodo'){ S.fxModo=b.dataset.k; try{localStorage.setItem('vm_fxmodo',S.fxModo)}catch(e){} render(); return; }
   if(a==='mesview'){ S.mesView=b.dataset.k; try{localStorage.setItem('vm_mesview',S.mesView)}catch(e){} render(); return; }
   if(a==='xtipo'){ S.xTipo=b.dataset.k; render(); return; }
   if(a==='psort'){ S.psort=b.dataset.k; try{localStorage.setItem('vm_psort',S.psort)}catch(e){} render(); return; }
@@ -1314,7 +1360,7 @@ function subYear(){
   yearUnsubs.push(S.db.doc('faturas/'+y).onSnapshot(d=>{ if(y!==S.year) return; S.fat=d.exists?(d.data().cartoes||{}):{}; render(); },onErr));
 }
 /* ===================== Firebase: dados na casa ===================== */
-const VERSAO='2.12';
+const VERSAO='2.13';
 // Preencha com o firebaseConfig do projeto videofotista-monetario.
 const FIREBASE={apiKey:"AIzaSyDuLcLCnn1Y35rTJ2Ll5IA_WcLwmHHhTic",authDomain:"videofotista-monetario.firebaseapp.com",projectId:"videofotista-monetario",storageBucket:"videofotista-monetario.firebasestorage.app",messagingSenderId:"210279865763",appId:"1:210279865763:web:e507a4c06276b192c7ce16"};
 const EMU=new URLSearchParams(location.search).get('emu');
