@@ -333,6 +333,58 @@ body{margin:0;padding-top:env(safe-area-inset-top,0px)}
 <input type="file" id="imp_file" accept=".json,application/json" hidden>
 
 <script>
+/* Cadastro Videofotista: pede o e-mail uma vez e grava na planilha "Videofotista Apps - cadastros".
+   Uso: VFCad.tela({origem:'Catamídia', app:'Catamídia'})  -> tela cheia por cima do app (some se já cadastrado)
+        VFCad.bloco(elemento,{origem, titulo, texto, imagem, botoes:[{rotulo,url}]}) -> bloco no site, libera os botões */
+(function(){
+var F='https://docs.google.com/forms/d/e/1FAIpQLSdGB23SwqgYSJP9E-POjDZuf5faLZVs2-r5N6cT2LScYHLlQQ/formResponse';
+var K='vf_cadastro';
+function ja(){try{return !!localStorage.getItem(K)}catch(e){return false}}
+function marca(m){try{localStorage.setItem(K,JSON.stringify({e:m,t:Date.now()}))}catch(e){}}
+function ok(m){return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(m)}
+function envia(m,sim,origem){
+  var b=new URLSearchParams();b.append('entry.1149655493',m);b.append('entry.816886698',sim?'Sim':'Não');b.append('entry.857008',origem);
+  try{return fetch(F,{method:'POST',mode:'no-cors',body:b}).catch(function(){})}catch(e){return Promise.resolve()}
+}
+var css='.vfc{--a:#FFDE59;font-family:inherit;color:#fff;box-sizing:border-box}.vfc *{box-sizing:border-box}'+
+'.vfc-card{background:#4A4A4A;border-radius:18px;padding:28px;display:flex;gap:32px;align-items:center;max-width:980px;margin:0 auto}'+
+'.vfc-img{flex:0 0 38%;text-align:center}.vfc-img img{max-width:100%;height:auto;border-radius:14px;display:block;margin:0 auto}'+
+'.vfc-txt{flex:1;min-width:0}.vfc h2{color:var(--a);font-size:30px;line-height:1.15;margin:0 0 10px;font-weight:800}'+
+'.vfc p{margin:0 0 16px;line-height:1.5;color:#fff;font-size:17px}'+
+'.vfc-row{display:flex;gap:10px}.vfc input[type=email]{flex:1;min-width:0;font-size:16px;padding:13px 14px;border-radius:10px;border:1px solid #737373;background:#fff;color:#222}'+
+'.vfc-btn{background:var(--a);color:#222;font-weight:800;font-size:16px;border:0;border-radius:10px;padding:13px 26px;cursor:pointer;text-decoration:none;display:inline-block;text-align:center}'+
+'.vfc-btn:disabled{opacity:.6}.vfc label{display:flex;gap:8px;align-items:flex-start;font-size:14px;margin-top:12px;color:#fff;cursor:pointer}'+
+'.vfc label input{margin-top:3px;width:18px;height:18px;accent-color:#FFDE59}.vfc-err{color:#FFDE59;font-size:14px;min-height:20px;margin-top:6px}'+
+'.vfc-mini{font-size:13px!important;color:#D9D9D9!important;margin-top:14px!important}.vfc-mini a{color:#FFDE59}'+
+'.vfc-ok{display:flex;flex-direction:column;gap:10px;max-width:360px}'+
+'.vfc-tela{position:fixed;inset:0;z-index:99999;background:#737373;overflow:auto;padding:max(28px,env(safe-area-inset-top)) 18px 40px;display:flex;align-items:flex-start;justify-content:center}'+
+'.vfc-tela .vfc-card{flex-direction:column;align-items:stretch;max-width:440px;margin-top:6vh;gap:0}'+
+'@media(max-width:700px){.vfc-card{flex-direction:column;padding:22px;gap:20px}.vfc-img{flex:none;width:70%}.vfc-row{flex-direction:column}.vfc h2{font-size:25px}}';
+function estilo(){if(document.getElementById('vfc-css'))return;var s=document.createElement('style');s.id='vfc-css';s.textContent=css;document.head.appendChild(s)}
+function esc(t){return String(t||'').replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function form(o){return '<form class="vfc-f" novalidate><div class="vfc-row"><input type="email" name="e" placeholder="Seu e-mail" autocomplete="email" required><button class="vfc-btn" type="submit">'+esc(o.rotulo||'Baixar')+'</button></div>'+
+ '<label><input type="checkbox" name="s"> Aceito receber novidades do Videofotista por e-mail.</label><div class="vfc-err" aria-live="polite"></div>'+
+ '<p class="vfc-mini">Uso o seu e-mail só para saber quem usa os apps e, se você marcar, mandar novidades. Não passo para ninguém. Para sair da lista, é só me pedir. <a href="https://apps.renatoneto.com.br/videofotista-monetario/privacidade.html" target="_blank" rel="noopener">Privacidade</a></p></form>'}
+function liga(f,origem,depois){f.addEventListener('submit',function(ev){ev.preventDefault();var m=f.e.value.trim(),er=f.querySelector('.vfc-err');
+ if(!ok(m)){er.textContent='Confira o e-mail, parece que falta alguma coisa.';f.e.focus();return}
+ er.textContent='';var b=f.querySelector('button');b.disabled=true;b.textContent='Liberando…';
+ var fim=function(){marca(m);depois()};Promise.race([envia(m,f.s.checked,origem),new Promise(function(r){setTimeout(r,2500)})]).then(fim)})}
+window.VFCad={
+ cadastrado:ja,
+ tela:function(o){if(ja())return false;estilo();var d=document.createElement('div');d.className='vfc vfc-tela';
+  d.innerHTML='<div class="vfc-card"><div class="vfc-txt"><h2>'+esc(o.titulo||('Bem-vindo ao Videofotista '+o.app))+'</h2><p>'+esc(o.texto||'É grátis. Deixe o seu e-mail uma vez para liberar o app.')+'</p>'+form({rotulo:'Liberar'})+'</div></div>';
+  document.body.appendChild(d);liga(d.querySelector('form'),o.origem,function(){d.remove();o.liberado&&o.liberado()});return true},
+ bloco:function(el,o){estilo();el.classList.add('vfc');
+  var bt=(o.botoes||[]).map(function(x){return '<a class="vfc-btn" href="'+esc(x.url)+'"'+(x.nova?' target="_blank" rel="noopener"':'')+'>'+esc(x.rotulo)+'</a>'}).join('');
+  var lib='<div class="vfc-ok">'+bt+'</div>'+(o.depois?'<p class="vfc-mini">'+o.depois+'</p>':'');
+  el.innerHTML='<div class="vfc-card">'+(o.imagem?'<div class="vfc-img"><img src="'+esc(o.imagem)+'" alt="Tela do app"></div>':'')+'<div class="vfc-txt"><h2>'+esc(o.titulo)+'</h2><p>'+esc(o.texto)+'</p><div class="vfc-zona"></div></div></div>';
+  var z=el.querySelector('.vfc-zona');
+  if(ja()){z.innerHTML=lib;return}
+  z.innerHTML=form({rotulo:o.rotulo||'Baixar'});liga(z.querySelector('form'),o.origem,function(){z.innerHTML=lib})}
+};
+})();
+</script>
+<script>
 (function(){
 const MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const M3=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
@@ -1260,7 +1312,7 @@ function subYear(){
   yearUnsubs.push(S.db.doc('faturas/'+y).onSnapshot(d=>{ if(y!==S.year) return; S.fat=d.exists?(d.data().cartoes||{}):{}; render(); },onErr));
 }
 /* ===================== Firebase: dados na casa ===================== */
-const VERSAO='2.10';
+const VERSAO='2.11';
 // Preencha com o firebaseConfig do projeto videofotista-monetario.
 const FIREBASE={apiKey:"AIzaSyDuLcLCnn1Y35rTJ2Ll5IA_WcLwmHHhTic",authDomain:"videofotista-monetario.firebaseapp.com",projectId:"videofotista-monetario",storageBucket:"videofotista-monetario.firebasestorage.app",messagingSenderId:"210279865763",appId:"1:210279865763:web:e507a4c06276b192c7ce16"};
 const EMU=new URLSearchParams(location.search).get('emu');
@@ -1414,6 +1466,8 @@ function pararTudo(){
 const gate=document.getElementById('gate'), gatebox=document.getElementById('gatebox');
 const logoHtml=`<div class="logo"><h1 class="fam big" aria-label="Videofotista Monetário"><span class="marca"><span>VIDEOF</span><svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="10.5" fill="none" stroke="currentColor" stroke-width="4"/><text x="13" y="17.6" text-anchor="middle" font-size="13" font-weight="900" fill="currentColor" font-family="-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif">$</text></svg><span>TISTA</span></span><span class="app">MONETÁRIO</span></h1></div>`;
 function showGate(tipo,info){
+  /* 2.11: cadastro de e-mail na primeira abertura (fora do app do Mac) */
+  if(((tipo==='login'&&info!=='criar')||tipo==='semconfig')&&!naMacApp()&&window.VFCad) VFCad.tela({origem:'Monetário (app)',app:'Monetário'});
   gate.hidden=false; document.getElementById('fab').hidden=true;
   let h=logoHtml;
   if(tipo==='login'){
