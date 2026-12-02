@@ -184,6 +184,15 @@ table.grid{border-collapse:separate;border-spacing:0;font-size:13px;min-width:10
 .fx-t .vl b{color:var(--accent);margin-left:8px;display:inline-block;min-width:3.2em;text-align:right}
 .fx-bar{height:10px;background:var(--sunk);border-radius:999px;margin-top:6px;overflow:hidden}
 .fx-bar i{display:block;height:100%;background:var(--accent);border-radius:999px;min-width:3px}
+.fx-cmp{font-size:13px;color:var(--muted);margin-top:6px}
+.fx-cmp.sobe,.fx-res .sobe{color:#FF9F8F}
+.fx-cmp.desce,.fx-res .desce{color:#9FE0A8}
+.fx-cmp.novo{color:var(--accent)}
+.fx-res{margin:0 0 12px;font-size:14px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:9px 12px}
+.fx-res .sobe,.fx-res .desce{font-weight:700}
+.fx-fora{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:10px 14px;margin-top:10px;--muted:#BDBDBD}
+.fx-fora-h{font-size:12px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.fx-fora .fx-t{padding:4px 0}
 .fx-nota{font-size:13px;color:var(--muted);margin-top:10px}
 .mviews button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
 .xbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
@@ -565,25 +574,42 @@ function catBlock(tipo,list){
   }
   return html;
 }
-function fatiasHtml(sList,cardOutros,entrada,quando){
-  /* sList: lançamentos de saída; cardOutros: [{nome,v}] gastos de cartão sem detalhe */
+function fxAgg(sList,cardOutros,modo){
+  const m=new Map();
+  const add=(k,nome,grupo,v)=>{ const o=m.get(k)||{k,nome,grupo,v:0}; o.v+=v; m.set(k,o); };
+  for(const e of sList){ const c=catById(e.cat); const g=c?c.grupo:'Outros';
+    if(modo==='cat') add(c?c.id:'_',c?c.nome:'Sem categoria',g,e.valor); else add('g:'+g,g,'',e.valor); }
+  for(const x of cardOutros){ if(x.v<=0) continue;
+    if(modo==='cat') add('card_'+x.nome,x.nome+': outros gastos','Faturas de cartão',x.v); else add('g:Faturas de cartão','Faturas de cartão','',x.v); }
+  for(const o of m.values()) o.v=r2(o.v);
+  return m;
+}
+function fatiasHtml(sList,cardOutros,entrada,quando,ant){
+  /* ant (opcional): {sList,cardOutros,nome,parcial} para comparar com o período anterior */
   const modo=S.fxModo==='cat'?'cat':'grupo';
-  const porCat=new Map(), porGrupo=new Map();
-  for(const e of sList){ const c=catById(e.cat); const nome=c?c.nome:'Sem categoria'; const g=c?c.grupo:'Outros';
-    const k=c?c.id:'_'; const o=porCat.get(k)||{nome,grupo:g,v:0}; o.v+=e.valor; porCat.set(k,o);
-    porGrupo.set(g,(porGrupo.get(g)||0)+e.valor); }
-  for(const x of cardOutros){ if(x.v<=0) continue; const nome=x.nome+': outros gastos';
-    const o=porCat.get('card_'+x.nome)||{nome,grupo:'Faturas de cartão',v:0}; o.v+=x.v; porCat.set('card_'+x.nome,o);
-    porGrupo.set('Faturas de cartão',(porGrupo.get('Faturas de cartão')||0)+x.v); }
-  let itens=modo==='cat'?[...porCat.values()]:[...porGrupo].map(([nome,v])=>({nome,v}));
-  itens=itens.map(x=>({...x,v:r2(x.v)})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v);
+  const atual=fxAgg(sList,cardOutros,modo);
+  const itens=[...atual.values()].filter(x=>x.v>0).sort((a,b)=>b.v-a.v);
   const total=r2(itens.reduce((a,x)=>a+x.v,0));
+  const pm=ant?fxAgg(ant.sList,ant.cardOutros,modo):null;
+  const totAnt=pm?r2([...pm.values()].reduce((a,x)=>a+Math.max(0,x.v),0)):0;
   const tog=`<div class="seg fx-modo" role="group" aria-label="Agrupar o gráfico"><button data-act="fxmodo" data-k="grupo" aria-pressed="${modo==='grupo'}">Por grupo</button><button data-act="fxmodo" data-k="cat" aria-pressed="${modo==='cat'}">Por categoria</button></div>`;
   if(!total) return `<div class="fx-top"><span class="tt">Para onde foi o dinheiro</span></div><div class="grp"><p class="empty">Nenhuma saída ${quando} ainda.</p></div>`;
   const pc=v=>{const p=v/total*100; return p>=10?Math.round(p)+'%':(p>=0.95?p.toFixed(1).replace('.',',')+'%':'<1%');};
-  const lin=itens.map(x=>`<div class="fx"><div class="fx-t"><span class="nm">${esc(x.nome)}${modo==='cat'&&x.grupo?`<small>${esc(x.grupo)}</small>`:''}</span><span class="vl">${fmt(x.v)}<b>${pc(x.v)}</b></span></div><div class="fx-bar"><i style="width:${(x.v/total*100).toFixed(2)}%"></i></div></div>`).join('');
+  const cmp=(v,va)=>{ if(!pm) return '';
+    if(!va) return `<div class="fx-cmp novo">Novo: não teve em ${ant.nome}</div>`;
+    const d=r2(v-va); if(Math.abs(d)<0.01) return `<div class="fx-cmp">Igual a ${ant.nome}</div>`;
+    const p=Math.round(Math.abs(d)/va*100);
+    return d>0?`<div class="fx-cmp sobe">▲ ${fmt(d)} a mais que em ${ant.nome}${p?` (+${p}%)`:''}</div>`:`<div class="fx-cmp desce">▼ ${fmt(-d)} a menos que em ${ant.nome}${p?` (−${p}%)`:''}</div>`; };
+  const lin=itens.map(x=>{ const va=pm&&pm.get(x.k)?pm.get(x.k).v:0;
+    return `<div class="fx"><div class="fx-t"><span class="nm">${esc(x.nome)}${modo==='cat'&&x.grupo?`<small>${esc(x.grupo)}</small>`:''}</span><span class="vl">${fmt(x.v)}<b>${pc(x.v)}</b></span></div><div class="fx-bar"><i style="width:${(x.v/total*100).toFixed(2)}%"></i></div>${cmp(x.v,va)}</div>`; }).join('');
+  let sumiu='';
+  if(pm){ const fora=[...pm.values()].filter(x=>x.v>0&&!(atual.get(x.k)&&atual.get(x.k).v>0)).sort((a,b)=>b.v-a.v);
+    if(fora.length) sumiu=`<div class="fx-fora"><div class="fx-fora-h">Teve em ${ant.nome} e ainda não neste mês</div>${fora.map(x=>`<div class="fx-t"><span class="nm">${esc(x.nome)}</span><span class="vl">${fmt(x.v)}</span></div>`).join('')}</div>`; }
   const usoEnt=entrada>0?`Saiu ${fmt(total)}, ${Math.round(total/entrada*100)}% do que entrou (${fmt(entrada)}).`:`Saiu ${fmt(total)}.`;
-  return `<div class="fx-top"><span class="tt">Para onde foi o dinheiro</span><span class="sb">${usoEnt}</span></div>${tog}<div class="fx-list">${lin}</div><p class="fx-nota">A porcentagem é a fatia de cada item no total que saiu ${quando}. Contas previstas que ainda não foram confirmadas entram na conta.</p>`;
+  let resumoAnt='';
+  if(pm&&totAnt){ const d=r2(total-totAnt); resumoAnt=`<p class="fx-res">${Math.abs(d)<0.01?`Igual a ${ant.nome} (${fmt(totAnt)}).`:d>0?`<span class="sobe">▲ ${fmt(d)} a mais</span> que em ${ant.nome} (${fmt(totAnt)}).`:`<span class="desce">▼ ${fmt(-d)} a menos</span> que em ${ant.nome} (${fmt(totAnt)}).`}${ant.parcial?' Este mês ainda não acabou, então a conta vai mudar até o fim.':''}</p>`; }
+  else if(ant&&ant.semDados) resumoAnt=`<p class="fx-res">${ant.semDados}</p>`;
+  return `<div class="fx-top"><span class="tt">Para onde foi o dinheiro</span><span class="sb">${usoEnt}</span></div>${resumoAnt}${tog}<div class="fx-list">${lin}</div>${sumiu}<p class="fx-nota">A porcentagem é a fatia de cada item no total que saiu ${quando}. Contas previstas que ainda não foram confirmadas entram na conta.</p>`;
 }
 function renderMes(){
   const E=entries(); const comp=compOf(S.year,S.month); const T=monthTotals(comp,E);
@@ -592,7 +618,10 @@ function renderMes(){
   const mv=S.mesView==='extrato'?'extrato':(S.mesView==='grafico'?'grafico':'bloco');
   const tog=`<div class="seg mviews tres" role="group" aria-label="Como ver o mês"><button data-act="mesview" data-k="bloco" aria-pressed="${mv==='bloco'}">Por bloco</button><button data-act="mesview" data-k="extrato" aria-pressed="${mv==='extrato'}">Extrato</button><button data-act="mesview" data-k="grafico" aria-pressed="${mv==='grafico'}">Gráfico</button></div>`;
   if(mv==='extrato'){ main.innerHTML=tog+extratoHtml(); return; }
-  if(mv==='grafico'){ main.innerHTML=tog+fatiasHtml(T.s,T.cards.map(c=>({nome:c.p.nome,v:Math.max(0,c.outros)})),T.entrada,'em '+MESES[S.month-1].toLowerCase()); return; }
+  if(mv==='grafico'){ let ant=null;
+    if(S.month>1){ const cA=compOf(S.year,S.month-1); const TA=monthTotals(cA,E); ant={sList:TA.s,cardOutros:TA.cards.map(c=>({nome:c.p.nome,v:Math.max(0,c.outros)})),nome:MESES[S.month-2].toLowerCase(),parcial:comp===curComp}; }
+    else ant={semDados:'A comparação com dezembro do ano anterior aparece a partir de fevereiro.'};
+    main.innerHTML=tog+fatiasHtml(T.s,T.cards.map(c=>({nome:c.p.nome,v:Math.max(0,c.outros)})),T.entrada,'em '+MESES[S.month-1].toLowerCase(),ant); return; }
   let h=tog+`<div class="summary">
     <div class="sum in"><div class="lbl">Entrou</div><div class="v num">${fmt(T.entrada)}</div>${T.prevE?`<div class="sub">${fmt(T.prevE)} a receber</div>`:""}</div>
     <div class="sum out"><div class="lbl">Saiu</div><div class="v num">${fmt(T.saida)}</div>${T.prev?`<div class="sub">${fmt(T.prev)} previsto</div>`:''}</div>
@@ -1360,7 +1389,7 @@ function subYear(){
   yearUnsubs.push(S.db.doc('faturas/'+y).onSnapshot(d=>{ if(y!==S.year) return; S.fat=d.exists?(d.data().cartoes||{}):{}; render(); },onErr));
 }
 /* ===================== Firebase: dados na casa ===================== */
-const VERSAO='2.13';
+const VERSAO='2.14';
 // Preencha com o firebaseConfig do projeto videofotista-monetario.
 const FIREBASE={apiKey:"AIzaSyDuLcLCnn1Y35rTJ2Ll5IA_WcLwmHHhTic",authDomain:"videofotista-monetario.firebaseapp.com",projectId:"videofotista-monetario",storageBucket:"videofotista-monetario.firebasestorage.app",messagingSenderId:"210279865763",appId:"1:210279865763:web:e507a4c06276b192c7ce16"};
 const EMU=new URLSearchParams(location.search).get('emu');
