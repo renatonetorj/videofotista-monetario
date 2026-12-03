@@ -459,7 +459,8 @@ function compFor(dateStr,payId){
   const p=payById(payId); const base=dateStr.slice(0,7);
   if(!p||p.tipo!=='cartao') return base;
   const d=Number(dateStr.slice(8,10));
-  const fecha=Number(p.fecha)||1, vence=Number(p.vence)||10;
+  if(!Number(p.fecha)||!Number(p.vence)) return base; /* 2.15: datas ainda não informadas: fica no mês da compra */
+  const fecha=Number(p.fecha), vence=Number(p.vence);
   let close = d>=fecha ? addM(base,1) : base;
   return vence>fecha ? close : addM(close,1);
 }
@@ -634,7 +635,7 @@ function renderMes(){
   // cartões
   const cardsHtml=T.cards.map(c=>{
     const fid=`fat_${c.p.id}`;
-    return `<div class="cardbox"><div class="top"><b>${esc(c.p.nome)}</b><span>fecha dia ${esc(c.p.fecha)} · vence dia ${esc(c.p.vence)}</span></div>
+    return `<div class="cardbox"><div class="top"><b>${esc(c.p.nome)}</b><span>${c.p.fecha&&c.p.vence?`fecha dia ${esc(c.p.fecha)} · vence dia ${esc(c.p.vence)}`:'datas da fatura a informar'}</span></div>
       <div class="fatin"><input id="${fid}" inputmode="decimal" placeholder="Total da fatura" value="${c.total?fmtS(c.total):''}" aria-label="Total da fatura ${esc(c.p.nome)}"><button class="mini" data-act="savefat" data-p="${esc(c.p.id)}">Salvar</button></div>
       <div class="fatline"><span>Lançado com detalhe</span><span class="num">${fmt(c.det)}</span></div>
       <div class="fatline strong"><span>Outros gastos do cartão</span><span class="num">${c.total?fmt(Math.max(0,c.outros)):'–'}</span></div>
@@ -866,7 +867,7 @@ function proximos(){
       if(isCov(r,c)) continue;
       const d=dueDate(c,r.dia); const n=daysTo(d); if(n>30) continue;
       items.push({kind:r.tipoRec==='receita'?'in':'rec',id:r.id,comp:c,nome:r.nome,valor:Number(r.valor)||0,d,n,pay:r.pay}); } }
-  for(const p of S.cfg.pays.filter(p=>p.tipo==='cartao'&&p.mostrar)){
+  for(const p of S.cfg.pays.filter(p=>p.tipo==='cartao'&&p.mostrar!==false&&Number(p.vence))){
     for(const c of comps){ const tot=Number(S.fat?.[p.id]?.[c])||0; if(tot) continue;
       const d=dueDate(c,p.vence); const n=daysTo(d); if(n>30) continue;
       const det=r2(E.filter(e=>e.pay===p.id&&e.comp===c&&tipoOf(e)==='s').reduce((a,e)=>a+e.valor,0));
@@ -1130,7 +1131,7 @@ function refreshLancForm(rebuildCats){ _syncTarde();
   const data=$('f_data').value||todayStr;
   const comp=F.comp||compFor(data,pay);
   $('f_parc_w').hidden=!(isCard&&!F.id&&!F.recId);
-  if(isCard){ $('f_cardhint').hidden=false; $('f_cardhint').innerHTML=`Entra na fatura de <b>${compLabel(comp)}</b> (vence dia ${esc(p.vence)}).`; } else $('f_cardhint').hidden=true;
+  if(isCard){ $('f_cardhint').hidden=false; $('f_cardhint').innerHTML=Number(p.vence)&&Number(p.fecha)?`Entra na fatura de <b>${compLabel(comp)}</b> (vence dia ${esc(p.vence)}).`:`As datas da fatura deste cartão ainda não foram informadas. Por enquanto fica em <b>${compLabel(comp)}</b>, o mês da compra.`; } else $('f_cardhint').hidden=true;
   // estatísticas da categoria
   if(c && comp.slice(0,4)===String(S.year)){
     const E=entries().filter(e=>e.cat===c.id&&e.id!==F.id&&!(F.recId&&e.virtual&&e.recId===F.recId&&e.comp===comp));
@@ -1277,8 +1278,9 @@ function openPay(p,tipoNovo){
       if(!isConta||isB) return `<div class="fld"><label for="p_pagopor">${isConta?'O dinheiro sai de qual conta':'A fatura é paga pela conta'}</label><select id="p_pagopor"><option value="">Não sei / outra</option>${accs.map(a=>`<option value="${esc(a.id)}"${P.pagoPor===a.id?' selected':''}>${esc(a.nome)}</option>`).join('')}</select></div>`;
       if(P.id==='conta') return '';
       return `<div class="two"><div class="fld"><label for="p_sini">Saldo no banco (R$)</label><input id="p_sini" inputmode="decimal" value="${P.saldoIni!=null&&P.saldoIni!==''?esc(fmtS(P.saldoIni)):''}" placeholder="Ex.: 1.250,00"></div><div class="fld"><label for="p_sdata">No fim do dia</label><input id="p_sdata" type="date" value="${esc(P.saldoData||'')}"></div></div><p class="note" style="font-size:13px">Opcional. Copie do aplicativo do banco o saldo de um dia. O extrato usa esse número para mostrar o saldo real desta conta, dia a dia. Se estiver negativo, coloque o sinal de menos.</p>`; })()}
-   ${isConta?'':`<div class="two"><div class="fld"><label for="p_fecha">Fecha no dia</label><input id="p_fecha" type="number" min="1" max="31" value="${esc(P.fecha)}"></div><div class="fld"><label for="p_vence">Vence no dia</label><input id="p_vence" type="number" min="1" max="31" value="${esc(P.vence)}"></div></div>
-   <p class="note" style="font-size:13px">Compras feitas a partir do dia do fechamento vão para a fatura seguinte.</p>`}
+   ${isConta?'':`<div class="two"><div class="fld"><label for="p_fecha">Fecha no dia</label><input id="p_fecha" type="number" min="1" max="31" value="${esc(P.fecha||'')}"></div><div class="fld"><label for="p_vence">Vence no dia</label><input id="p_vence" type="number" min="1" max="31" value="${esc(P.vence||'')}"></div></div>
+   <p class="note" style="font-size:13px">Compras feitas a partir do dia do fechamento vão para a fatura seguinte. Ainda não sabe as datas? Deixe em branco e preencha depois em Editar.</p>
+   <label class="chk" style="display:flex;gap:8px;align-items:center;margin-top:10px;font-weight:600"><input type="checkbox" id="p_most" style="width:20px;height:20px;accent-color:var(--accent)"${P.mostrar===false?'':' checked'}> Avisar o vencimento no Início</label>`}
    <div class="err" id="p_err" hidden></div>
    <div class="formacts"><div class="r"><button class="btn ghost" data-act="close">Cancelar</button><button class="btn accent" data-act="savepay" data-id="${esc(p?.id||'')}" data-t="${P.tipo}">Salvar</button></div></div>`);
 }
@@ -1293,8 +1295,8 @@ async function savePay(id,tipo){
     if(raw){ const v=parseValor(raw); if(isNaN(v)) return fail('Saldo inválido. Exemplo: 1.250,00'); if(!sd) return fail('Diga em que dia era esse saldo.'); extra.saldoIni=v; extra.saldoData=sd; }
     else { extra.saldoIni=''; extra.saldoData=''; } }
   let pays;
-  if(id){ pays=S.cfg.pays.map(p=>p.id!==id?p:Object.assign({},p,{nome},extra,p.tipo==='cartao'?{fecha:Number($('p_fecha').value)||1,vence:Number($('p_vence').value)||10}:{})); }
-  else { const isC=tipo!=='conta'; const f=isC?Number($('p_fecha').value):0, v=isC?Number($('p_vence').value):0; if(isC&&(!f||!v)) return fail('Informe os dias de fechamento e vencimento.');
+  if(id){ pays=S.cfg.pays.map(p=>p.id!==id?p:Object.assign({},p,{nome},extra,p.tipo==='cartao'?{fecha:Number($('p_fecha').value)||'',vence:Number($('p_vence').value)||'',mostrar:!!($('p_most')&&$('p_most').checked)}:{})); }
+  else { const isC=tipo!=='conta'; const f=isC?Number($('p_fecha').value):0, v=isC?Number($('p_vence').value):0; if(isC&&(!f!==!v)) return fail('Informe os dois dias, fechamento e vencimento, ou deixe os dois em branco por enquanto.'); if(isC) extra.mostrar=!!($('p_most')&&$('p_most').checked);
     let nid=nome.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'cartao'; while(payById(nid)) nid+='-2';
     pays=S.cfg.pays.concat([Object.assign(isC?{id:nid,nome,tipo:'cartao',fecha:f,vence:v}:{id:nid,nome,tipo:'conta'},extra)]); }
   try{ await saveCfg({pays}); closeSheet(); toast('Salvo'); }catch(e){ fail('Não consegui salvar. Tente de novo.'); }
@@ -1389,7 +1391,7 @@ function subYear(){
   yearUnsubs.push(S.db.doc('faturas/'+y).onSnapshot(d=>{ if(y!==S.year) return; S.fat=d.exists?(d.data().cartoes||{}):{}; render(); },onErr));
 }
 /* ===================== Firebase: dados na casa ===================== */
-const VERSAO='2.14';
+const VERSAO='2.15';
 // Preencha com o firebaseConfig do projeto videofotista-monetario.
 const FIREBASE={apiKey:"AIzaSyDuLcLCnn1Y35rTJ2Ll5IA_WcLwmHHhTic",authDomain:"videofotista-monetario.firebaseapp.com",projectId:"videofotista-monetario",storageBucket:"videofotista-monetario.firebasestorage.app",messagingSenderId:"210279865763",appId:"1:210279865763:web:e507a4c06276b192c7ce16"};
 const EMU=new URLSearchParams(location.search).get('emu');
