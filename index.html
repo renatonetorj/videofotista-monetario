@@ -370,7 +370,7 @@ function ja(){try{return !!localStorage.getItem(K)}catch(e){return false}}
 function marca(m){try{localStorage.setItem(K,JSON.stringify({e:m,t:Date.now()}))}catch(e){}}
 function ok(m){return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(m)}
 function envia(m,sim,origem){
-  var b=new URLSearchParams();b.append('entry.1149655493',m);b.append('entry.816886698',sim?'Sim':'Não');b.append('entry.857008',origem);
+  var b=new URLSearchParams();b.append('entry.1149655493',m);b.append('entry.816886698',sim?'Sim':'Não');b.append('entry.1465179177',origem);
   try{return fetch(F,{method:'POST',mode:'no-cors',body:b}).catch(function(){})}catch(e){return Promise.resolve()}
 }
 var css='.vfc{--a:#FFDE59;font-family:inherit;color:#fff;box-sizing:border-box}.vfc *{box-sizing:border-box}'+
